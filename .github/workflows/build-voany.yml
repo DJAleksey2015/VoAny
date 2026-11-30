@@ -8,53 +8,64 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Install Android SDK components
         run: |
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+          # Устанавливаем нужные пакеты, включая NDK. Флаг yes предотвращает зависание на лицензиях.
+          yes | sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+          # Добавляем NDK в PATH, чтобы скрипты сборки его видели
+          echo "$ANDROID_HOME/ndk/27.1.12297006" >> $GITHUB_PATH
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
-      - name: Download OpenSSL 3.5.4
+      - name: Download and extract OpenSSL 3.5.4
         run: |
-          # Используем GitHub mirror, если основной сайт недоступен
-          curl -L -o openssl.tar.gz https://github.com/openssl/openssl/releases/download/openssl-3.5.4/openssl-3.5.4.tar.gz
-          mkdir -p "$RUNNER_TEMP/openssl-3.5.4"
-          tar -xzf openssl.tar.gz -C "$RUNNER_TEMP"
-          ls "$RUNNER_TEMP/openssl-3.5.4"
+          curl -L -o openssl.tar.gz https://www.openssl.org/source/openssl-3.5.4.tar.gz
+          tar -xzf openssl.tar.gz
+          ls -d openssl-3.5.4
 
-      - name: Prepare upstreams
+      - name: Prepare upstreams (strongSwan, lwIP)
         run: |
           python3 VoAnyLib/prepare-upstreams.py
 
       - name: Build OpenSSL for Android
         env:
           ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/27.1.12297006
-          OPENSSL_SRC: ${{ runner.temp }}/openssl-3.5.4
+          OPENSSL_SRC: ${{ github.workspace }}/openssl-3.5.4
         run: |
           bash VoAnyLib/native/build-openssl.sh
 
-      - name: Build debug APK
+      - name: Build debug APK and Library
         run: |
-          ./gradlew :VoAnyApp:assembleDebug :VoAnyLib:assembleDebug --stacktrace
+          chmod +x ./gradlew
+          ./gradlew :VoAnyApp:assembleDebug :VoAnyLib:assembleDebug --stacktrace --info
 
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: VoAnyApp-debug-apk
           path: VoAnyApp/build/outputs/apk/debug/VoAnyApp-debug.apk
           if-no-files-found: error
+
+      - name: Show Gradle Logs on Failure
+        if: failure()
+        run: |
+          echo "--- Последние 100 строк логов Gradle ---"
+          find . -name "*.log" -exec tail -n 100 {} \;

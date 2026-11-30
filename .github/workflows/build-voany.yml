@@ -22,7 +22,7 @@ jobs:
 
       - name: Install Android SDK components
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -31,7 +31,8 @@ jobs:
 
       - name: Download OpenSSL 3.5.4
         run: |
-          curl -L -o openssl.tar.gz https://www.openssl.org/source/openssl-3.5.4.tar.gz
+          # Используем GitHub mirror, если основной сайт недоступен
+          curl -L -o openssl.tar.gz https://github.com/openssl/openssl/releases/download/openssl-3.5.4/openssl-3.5.4.tar.gz
           mkdir -p "$RUNNER_TEMP/openssl-3.5.4"
           tar -xzf openssl.tar.gz -C "$RUNNER_TEMP"
           ls "$RUNNER_TEMP/openssl-3.5.4"
@@ -49,7 +50,7 @@ jobs:
 
       - name: Build debug APK
         run: |
-          ./gradlew :VoAnyApp:assembleDebug --stacktrace
+          ./gradlew :VoAnyApp:assembleDebug :VoAnyLib:assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
